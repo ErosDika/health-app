@@ -1,0 +1,12 @@
+node_modules
+.expo
+dist
+.vercel
+bundle.js
+bundle.android.js
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.env
+.env.*
