@@ -14,6 +14,7 @@ import { useDatabase } from "../db/useDatabase";
 import { getGoals, getProfile, saveProfileAndGoals } from "../db/repository";
 import { RootStackParamList } from "../navigation/types";
 import { ActivityLevel, Gender, GoalType } from "../types";
+import { colors, spacing, typography } from "../theme";
 import {
   ACTIVITY_LABELS,
   calculateBmr,
@@ -161,7 +162,7 @@ export const ProfileSetupScreen = () => {
   if (loading) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#2563eb" />
+        <ActivityIndicator size="large" color={colors.protein} />
       </View>
     );
   }
@@ -309,30 +310,30 @@ export const ProfileSetupScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
-  content: { padding: 16, gap: 12, paddingBottom: 32 },
-  centered: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#f9fafb" },
-  header: { fontSize: 26, fontWeight: "700", color: "#111827" },
-  subheader: { fontSize: 14, color: "#6b7280" },
-  note: { fontSize: 13, color: "#374151", fontStyle: "italic" },
-  card: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#e5e7eb", borderRadius: 10, padding: 12, gap: 8 },
-  fieldLabel: { fontSize: 13, fontWeight: "600", color: "#374151", marginTop: 4 },
-  hint: { fontSize: 12, color: "#6b7280", marginBottom: 4 },
-  input: { borderWidth: 1, borderColor: "#d1d5db", borderRadius: 8, padding: 10, backgroundColor: "#fff" },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { borderWidth: 1, borderColor: "#d1d5db", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
-  chipActive: { backgroundColor: "#2563eb", borderColor: "#2563eb" },
-  chipText: { fontSize: 13, color: "#374151" },
-  chipTextActive: { color: "#fff", fontWeight: "600" },
-  optionRow: { borderWidth: 1, borderColor: "#e5e7eb", borderRadius: 8, padding: 10 },
-  optionRowActive: { borderColor: "#2563eb", backgroundColor: "#eff6ff" },
-  optionText: { fontSize: 13, color: "#374151" },
-  optionTextActive: { color: "#1d4ed8", fontWeight: "600" },
-  linkButton: { paddingVertical: 4 },
-  linkText: { fontSize: 12, color: "#2563eb" },
-  primaryButton: { backgroundColor: "#2563eb", borderRadius: 8, padding: 14, alignItems: "center" },
-  primaryText: { color: "#fff", fontWeight: "600", fontSize: 15 },
-  secondaryButton: { borderWidth: 1, borderColor: "#d1d5db", borderRadius: 8, padding: 12, alignItems: "center" },
-  secondaryText: { color: "#374151", fontWeight: "600" },
+  container: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxxl },
+  centered: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: colors.bg },
+  header: { ...typography.h1, color: colors.text },
+  subheader: { ...typography.body, color: colors.textSecondary },
+  note: { ...typography.caption, color: colors.textMuted, fontStyle: "italic" },
+  card: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: spacing.lg, gap: spacing.sm },
+  fieldLabel: { ...typography.caption, color: colors.textSecondary, fontWeight: "600", marginTop: spacing.xs },
+  hint: { ...typography.caption, color: colors.textMuted, marginBottom: spacing.xs },
+  input: { borderWidth: 1, borderColor: colors.borderLight, borderRadius: 12, padding: spacing.md, backgroundColor: colors.bgElevated, color: colors.text },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.bgElevated },
+  chipActive: { backgroundColor: colors.text, borderColor: colors.text },
+  chipText: { fontSize: 13, color: colors.textMuted },
+  chipTextActive: { color: colors.surface, fontWeight: "700" },
+  optionRow: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: spacing.md, backgroundColor: colors.bg },
+  optionRowActive: { borderColor: colors.proteinBorder, backgroundColor: colors.proteinTint },
+  optionText: { fontSize: 13, color: colors.textMuted },
+  optionTextActive: { color: colors.protein, fontWeight: "700" },
+  linkButton: { paddingVertical: spacing.xs },
+  linkText: { fontSize: 12, color: colors.protein },
+  primaryButton: { backgroundColor: colors.text, borderRadius: 14, padding: spacing.lg, alignItems: "center" },
+  primaryText: { color: colors.surface, fontWeight: "700", fontSize: 15 },
+  secondaryButton: { borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: spacing.md, alignItems: "center" },
+  secondaryText: { color: colors.textSecondary, fontWeight: "600" },
   buttonDisabled: { opacity: 0.5 },
 });

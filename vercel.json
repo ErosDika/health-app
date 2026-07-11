@@ -1,5 +1,4 @@
 {
-  "name": "fitness-tracker",
   "buildCommand": "npm run build:web",
   "outputDirectory": "dist",
   "framework": null,

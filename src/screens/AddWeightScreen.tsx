@@ -1,45 +1,63 @@
 import { useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, StyleSheet, Text, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { useDatabase } from "../db/useDatabase";
-import { addWeight } from "../db/repository";
+import { useAuth } from "../context/AuthContext";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { PageHeader } from "../components/ui/PageHeader";
+import { Screen } from "../components/ui/Screen";
+import { TextField } from "../components/ui/TextField";
+import { addWeight, updateProfile } from "../services/dataService";
+import { colors, spacing, typography } from "../theme";
 
 export const AddWeightScreen = () => {
-  const db = useDatabase();
+  const { user, profile, refreshProfile } = useAuth();
   const navigation = useNavigation();
-  const [weight, setWeight] = useState("");
-  const [notes, setNotes] = useState("");
+  const [weight, setWeight] = useState(profile?.current_weight_kg ? String(profile.current_weight_kg) : "");
+  const [saving, setSaving] = useState(false);
 
-  const submit = async () => {
-    const value = Number(weight);
-    if (!value) return;
-    await addWeight(db, value, notes);
-    Alert.alert("Weight added");
+  const save = async () => {
+    if (!user) return;
+    const kg = Number(weight);
+    if (!kg || kg <= 0) return Alert.alert("Enter a valid weight");
+    setSaving(true);
+    const { error } = await addWeight(user.id, kg);
+    if (error) {
+      setSaving(false);
+      return Alert.alert("Error", error);
+    }
+    await updateProfile(user.id, { current_weight_kg: kg });
+    await refreshProfile();
+    setSaving(false);
     navigation.goBack();
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.header}>Add weight</Text>
-      <TextInput
-        style={styles.input}
-        value={weight}
-        onChangeText={setWeight}
-        keyboardType="numeric"
-        placeholder="Weight (kg)"
-      />
-      <TextInput style={styles.input} value={notes} onChangeText={setNotes} placeholder="Notes (optional)" />
-      <Pressable style={styles.button} onPress={submit}>
-        <Text style={styles.buttonText}>Save</Text>
-      </Pressable>
-    </View>
+    <Screen>
+      <PageHeader title="Log weight" subtitle="Track your body weight over time" />
+
+      <Card style={styles.card}>
+        <Text style={styles.hint}>Enter your current weight in kilograms</Text>
+        <TextField
+          label="Weight (kg)"
+          value={weight}
+          onChangeText={setWeight}
+          keyboardType="decimal-pad"
+          placeholder="e.g. 75.5"
+        />
+        {profile?.current_weight_kg ? (
+          <Text style={styles.lastEntry}>Last logged: {profile.current_weight_kg} kg</Text>
+        ) : null}
+      </Card>
+
+      <Button label="Save weight" fullWidth loading={saving} onPress={save} />
+      <Button label="Cancel" variant="ghost" fullWidth onPress={() => navigation.goBack()} />
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb", padding: 16, gap: 10 },
-  header: { fontSize: 24, fontWeight: "700", color: "#111827" },
-  input: { borderWidth: 1, borderColor: "#d1d5db", borderRadius: 8, padding: 10, backgroundColor: "#fff" },
-  button: { backgroundColor: "#2563eb", borderRadius: 8, padding: 12, alignItems: "center" },
-  buttonText: { color: "#fff", fontWeight: "600" },
+  card: { gap: spacing.md },
+  hint: { ...typography.body, color: colors.textSecondary },
+  lastEntry: { ...typography.caption, color: colors.textMuted },
 });

@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { RouteProp, useRoute } from "@react-navigation/native";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { useDatabase } from "../db/useDatabase";
 import { getWorkoutById, getWorkoutExercises } from "../db/repository";
 import { RootStackParamList } from "../navigation/types";
 import { Workout, WorkoutExercise } from "../types";
+import { Card, Screen, SectionHeader } from "../components/ui";
+import { colors, spacing, typography } from "../theme";
 
 type Route = RouteProp<RootStackParamList, "WorkoutDetail">;
 
@@ -27,37 +29,33 @@ export const WorkoutDetailScreen = () => {
   }, [db, params.workoutId]);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <Screen>
       <Text style={styles.header}>{workout?.notes?.trim() || `Workout #${params.workoutId}`}</Text>
       {workout ? (
-        <View style={styles.metaCard}>
+        <Card>
           <Text style={styles.meta}>Date: {workout.log_date}</Text>
           <Text style={styles.meta}>Started: {workout.started_at}</Text>
-          <Text style={styles.meta}>Completed: {workout.completed_at ?? "Not completed"}</Text>
-          {workout.notes ? <Text style={styles.meta}>Notes: {workout.notes}</Text> : null}
-        </View>
+          <Text style={styles.meta}>Completed: {workout.completed_at ?? "—"}</Text>
+        </Card>
       ) : null}
-      <Text style={styles.section}>Exercises</Text>
+      <SectionHeader title="Exercises" subtitle={`${exercises.length} logged`} />
       {exercises.map((item) => (
         <View key={item.id} style={styles.row}>
           <Text style={styles.title}>{item.exercise_name}</Text>
           <Text style={styles.meta}>
-            {item.sets ?? "-"} sets x {item.reps ?? "-"} reps @ {item.weight ?? "-"} kg
+            {item.sets ?? "—"} sets × {item.reps ?? "—"} reps{item.weight ? ` × ${item.weight} kg` : ""}
           </Text>
-          {item.notes ? <Text style={styles.meta}>{item.notes}</Text> : null}
+          {item.notes ? <Text style={styles.notes}>{item.notes}</Text> : null}
         </View>
       ))}
-    </ScrollView>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
-  content: { padding: 16, gap: 8 },
-  header: { fontSize: 24, fontWeight: "700", color: "#111827" },
-  section: { fontSize: 16, fontWeight: "600", marginTop: 8 },
-  metaCard: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#e5e7eb", borderRadius: 10, padding: 12, gap: 4 },
-  row: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#e5e7eb", borderRadius: 10, padding: 10 },
-  title: { fontSize: 14, fontWeight: "600" },
-  meta: { fontSize: 12, color: "#6b7280" },
+  header: { ...typography.h1, color: colors.text, fontSize: 24 },
+  row: { backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: spacing.lg, gap: 4 },
+  title: { ...typography.h3, color: colors.text },
+  meta: { ...typography.caption, color: colors.textSecondary },
+  notes: { ...typography.caption, color: colors.textMuted, fontStyle: "italic" },
 });

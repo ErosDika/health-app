@@ -1,10 +1,10 @@
 export default ({ config }) => ({
   ...config,
-  name: "Fitness Tracker",
+  name: "FitBoard",
   slug: "fitness-tracker-offline",
-  version: "1.0.0",
+  version: "2.0.0",
   orientation: "portrait",
-  userInterfaceStyle: "light",
+  userInterfaceStyle: "dark",
   ios: {
     supportsTablet: true,
     infoPlist: {
@@ -19,18 +19,20 @@ export default ({ config }) => ({
     [
       "expo-camera",
       {
-        cameraPermission: "Allow Fitness Tracker to scan barcodes.",
+        cameraPermission: "Allow FitBoard to scan barcodes.",
       },
     ],
     [
       "expo-image-picker",
       {
-        photosPermission: "Allow Fitness Tracker to access photos for food estimates.",
-        cameraPermission: "Allow Fitness Tracker to take food photos.",
+        photosPermission: "Allow FitBoard to access photos for food estimates.",
+        cameraPermission: "Allow FitBoard to take food photos.",
       },
     ],
   ],
   extra: {
     anthropicApiKey: process.env.ANTHROPIC_API_KEY ?? "",
+    supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? "",
+    supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "",
   },
 });

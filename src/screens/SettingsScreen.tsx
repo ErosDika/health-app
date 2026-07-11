@@ -1,11 +1,15 @@
 import { useCallback, useState } from "react";
-import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useDatabase } from "../db/useDatabase";
 import { addSavedMeal, deleteSavedMeal, getGoals, getSavedMeals, updateGoals, updateSavedMeal } from "../db/repository";
 import { Goals, SavedMeal } from "../types";
 import { RootStackParamList } from "../navigation/types";
+import { Button, Card, FoodPhotoCard, Screen, SectionHeader, TextField } from "../components/ui";
+import { colors, spacing } from "../theme";
+import { bodyStyle } from "../theme/typography";
+import { focusRing } from "../theme/focus";
 
 type GoalForm = Record<Exclude<keyof Omit<Goals, "id">, never>, string>;
 
@@ -24,7 +28,7 @@ const GOAL_LABELS: Record<keyof GoalForm, string> = {
   carb_target: "Carbs (g)",
   fat_target: "Fat (g)",
   water_target_ml: "Water (ml)",
-  workout_target_per_week: "Workouts per week",
+  workout_target_per_week: "Workouts / week",
 };
 
 const emptyMeal = { name: "", calories: "", protein: "", carbs: "", fat: "", is_favorite: "0" };
@@ -52,11 +56,7 @@ export const SettingsScreen = () => {
     setSavedMeals(meals);
   }, [db]);
 
-  useFocusEffect(
-    useCallback(() => {
-      refresh();
-    }, [refresh])
-  );
+  useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
   const saveGoals = async () => {
     await updateGoals(db, {
@@ -67,7 +67,7 @@ export const SettingsScreen = () => {
       water_target_ml: Number(goalForm.water_target_ml) || 0,
       workout_target_per_week: Number(goalForm.workout_target_per_week) || 0,
     });
-    Alert.alert("Goals updated");
+    Alert.alert("Saved", "Daily targets updated");
   };
 
   const submitMeal = async () => {
@@ -80,29 +80,22 @@ export const SettingsScreen = () => {
       is_favorite: Number(mealForm.is_favorite) ? 1 : 0,
     };
     if (!payload.name) return;
-
-    if (editingMealId) {
-      await updateSavedMeal(db, editingMealId, payload);
-    } else {
-      await addSavedMeal(db, payload);
-    }
+    if (editingMealId) await updateSavedMeal(db, editingMealId, payload);
+    else await addSavedMeal(db, payload);
     setMealForm(emptyMeal);
     setEditingMealId(null);
     await refresh();
   };
 
   const confirmDeleteMeal = (meal: SavedMeal) => {
-    Alert.alert("Delete saved meal?", meal.name, [
+    Alert.alert("Delete meal?", meal.name, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
         style: "destructive",
         onPress: async () => {
           await deleteSavedMeal(db, meal.id);
-          if (editingMealId === meal.id) {
-            setEditingMealId(null);
-            setMealForm(emptyMeal);
-          }
+          if (editingMealId === meal.id) { setEditingMealId(null); setMealForm(emptyMeal); }
           await refresh();
         },
       },
@@ -110,154 +103,74 @@ export const SettingsScreen = () => {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.header}>Settings</Text>
-
-      <Pressable
-        style={styles.profileButton}
+    <Screen>
+      <Button
+        label="Edit profile & recalculate targets"
+        variant="secondary"
         onPress={() => navigation.navigate("ProfileSetup", { edit: true })}
-      >
-        <Text style={styles.profileButtonText}>Edit Profile & Recalculate Targets</Text>
-      </Pressable>
+        style={{ marginBottom: spacing.sm }}
+      />
 
-      <View style={styles.card}>
-        <Text style={styles.section}>Daily targets</Text>
+      <SectionHeader title="Daily targets" />
+      <Card style={styles.formCard}>
         {(Object.keys(goalForm) as (keyof GoalForm)[]).map((key) => (
-          <View key={key}>
-            <Text style={styles.fieldLabel}>{GOAL_LABELS[key]}</Text>
-            <TextInput
-              style={styles.input}
-              value={goalForm[key]}
-              onChangeText={(v) => setGoalForm((p) => ({ ...p, [key]: v }))}
-              keyboardType="numeric"
-            />
-          </View>
-        ))}
-        <Pressable style={styles.primaryButton} onPress={saveGoals}>
-          <Text style={styles.primaryText}>Save targets</Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.section}>{editingMealId ? "Edit saved meal" : "Add saved meal"}</Text>
-        <TextInput
-          style={styles.input}
-          value={mealForm.name}
-          onChangeText={(v) => setMealForm((p) => ({ ...p, name: v }))}
-          placeholder="Meal name"
-        />
-        {(["calories", "protein", "carbs", "fat"] as const).map((field) => (
-          <TextInput
-            key={field}
-            style={styles.input}
-            value={mealForm[field]}
-            onChangeText={(v) => setMealForm((p) => ({ ...p, [field]: v }))}
-            placeholder={field}
+          <TextField
+            key={key}
+            label={GOAL_LABELS[key]}
+            value={goalForm[key]}
+            onChangeText={(v) => setGoalForm((p) => ({ ...p, [key]: v }))}
             keyboardType="numeric"
           />
         ))}
-        <Pressable
-          style={styles.secondaryButton}
-          onPress={() =>
-            setMealForm((p) => ({
-              ...p,
-              is_favorite: p.is_favorite === "1" ? "0" : "1",
-            }))
-          }
-        >
-          <Text>{mealForm.is_favorite === "1" ? "⭐ Favorite" : "Mark as favorite?"}</Text>
-        </Pressable>
-        <Pressable style={styles.primaryButton} onPress={submitMeal}>
-          <Text style={styles.primaryText}>{editingMealId ? "Update meal" : "Add meal"}</Text>
-        </Pressable>
-        {editingMealId ? (
-          <Pressable
-            style={styles.secondaryButton}
-            onPress={() => {
-              setEditingMealId(null);
-              setMealForm(emptyMeal);
-            }}
-          >
-            <Text>Cancel edit</Text>
-          </Pressable>
-        ) : null}
-      </View>
+        <Button label="Save targets" onPress={saveGoals} />
+      </Card>
 
-      <Text style={styles.section}>Saved meals</Text>
-      <FlatList
-        data={savedMeals}
-        keyExtractor={(item) => String(item.id)}
-        scrollEnabled={false}
-        renderItem={({ item }) => (
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>
-                {item.is_favorite ? "⭐ " : ""}
-                {item.name}
-              </Text>
-              <Text style={styles.rowMeta}>
-                {Math.round(item.calories)} kcal | {Math.round(item.protein)}p | {Math.round(item.carbs)}c |{" "}
-                {Math.round(item.fat)}f
-              </Text>
-            </View>
+      <SectionHeader title={editingMealId ? "Edit quick meal" : "Add quick meal"} />
+      <Card style={styles.formCard}>
+        <TextField label="Name" value={mealForm.name} onChangeText={(v) => setMealForm((p) => ({ ...p, name: v }))} placeholder="Protein shake" />
+        {(["calories", "protein", "carbs", "fat"] as const).map((field) => (
+          <TextField key={field} label={field} value={mealForm[field]} onChangeText={(v) => setMealForm((p) => ({ ...p, [field]: v }))} keyboardType="numeric" />
+        ))}
+        <Button label={mealForm.is_favorite === "1" ? "⭐ Favorite" : "Mark favorite"} variant="chip" onPress={() => setMealForm((p) => ({ ...p, is_favorite: p.is_favorite === "1" ? "0" : "1" }))} />
+        <Button label={editingMealId ? "Update meal" : "Add meal"} onPress={submitMeal} />
+        {editingMealId ? <Button label="Cancel edit" variant="ghost" onPress={() => { setEditingMealId(null); setMealForm(emptyMeal); }} /> : null}
+      </Card>
+
+      <SectionHeader title="Quick meals" />
+      {savedMeals.map((item) => (
+        <View key={item.id} style={styles.mealRow}>
+          <FoodPhotoCard
+            name={item.name}
+            calories={item.calories}
+            protein={item.protein}
+            carbs={item.carbs}
+            fat={item.fat}
+            source="saved_meal"
+            subtitle={item.is_favorite ? "Favorite" : undefined}
+            style={styles.mealCard}
+          />
+          <View style={styles.mealActions}>
             <Pressable
-              style={styles.smallAction}
-              onPress={() => {
-                setEditingMealId(item.id);
-                setMealForm({
-                  name: item.name,
-                  calories: String(item.calories),
-                  protein: String(item.protein),
-                  carbs: String(item.carbs),
-                  fat: String(item.fat),
-                  is_favorite: String(item.is_favorite),
-                });
-              }}
+              style={({ focused }) => [styles.iconBtn, focusRing(focused)]}
+              onPress={() => { setEditingMealId(item.id); setMealForm({ name: item.name, calories: String(item.calories), protein: String(item.protein), carbs: String(item.carbs), fat: String(item.fat), is_favorite: String(item.is_favorite) }); }}
             >
-              <Text>Edit</Text>
+              <Text style={styles.iconBtnText}>Edit</Text>
             </Pressable>
-            <Pressable style={styles.smallAction} onPress={() => confirmDeleteMeal(item)}>
-              <Text>Delete</Text>
+            <Pressable style={({ focused }) => [styles.iconBtn, focusRing(focused)]} onPress={() => confirmDeleteMeal(item)}>
+              <Text style={[styles.iconBtnText, { color: colors.danger }]}>Del</Text>
             </Pressable>
           </View>
-        )}
-      />
-    </ScrollView>
+        </View>
+      ))}
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
-  content: { padding: 16, gap: 10, paddingBottom: 28 },
-  header: { fontSize: 24, fontWeight: "700", color: "#111827" },
-  profileButton: {
-    backgroundColor: "#eff6ff",
-    borderWidth: 1,
-    borderColor: "#2563eb",
-    borderRadius: 10,
-    padding: 12,
-    alignItems: "center",
-  },
-  profileButtonText: { color: "#1d4ed8", fontWeight: "600", fontSize: 14 },
-  section: { fontSize: 16, fontWeight: "600", color: "#111827" },
-  fieldLabel: { fontSize: 13, color: "#6b7280", marginBottom: 2 },
-  card: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#e5e7eb", borderRadius: 10, padding: 10, gap: 8 },
-  input: { borderWidth: 1, borderColor: "#d1d5db", borderRadius: 8, padding: 8, backgroundColor: "#fff" },
-  primaryButton: { backgroundColor: "#2563eb", borderRadius: 8, padding: 10, alignItems: "center" },
-  primaryText: { color: "#fff", fontWeight: "600" },
-  secondaryButton: { borderWidth: 1, borderColor: "#d1d5db", borderRadius: 8, padding: 10, alignItems: "center" },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
-    borderRadius: 10,
-    padding: 10,
-    marginTop: 6,
-    gap: 8,
-  },
-  rowTitle: { fontSize: 14, fontWeight: "600" },
-  rowMeta: { fontSize: 12, color: "#6b7280", marginTop: 2 },
-  smallAction: { borderWidth: 1, borderColor: "#d1d5db", paddingHorizontal: 8, paddingVertical: 6, borderRadius: 8 },
+  formCard: { gap: spacing.md },
+  mealRow: { gap: spacing.sm },
+  mealCard: { flex: 1 },
+  mealActions: { flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end" },
+  iconBtn: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  iconBtnText: { ...bodyStyle("caption"), color: colors.textMuted, fontWeight: "700" },
 });

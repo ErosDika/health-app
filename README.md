@@ -4,18 +4,36 @@ Personal fitness tracking app built with React Native + Expo. Single-user, offli
 
 ## Live web app (always online)
 
-**https://dist-six-jade-58.vercel.app**
+**https://fitness-tracker-ashen-two.vercel.app**
 
 Hosted on Vercel — no local server needed. Open this link anytime in your browser.
 
-To redeploy after code changes:
+Auto-redeploys when you push to GitHub (after connecting repo in Vercel dashboard).
+
+### Connect GitHub (one-time setup)
+
+1. Create a repo and push:
+   ```bash
+   gh auth login
+   gh repo create fitness-tracker --public --source=. --remote=origin --push
+   ```
+   Or create a repo manually on github.com, then:
+   ```bash
+   git remote add origin https://github.com/YOUR_USERNAME/fitness-tracker.git
+   git push -u origin main
+   ```
+
+2. Link to Vercel for auto-deploys:
+   - Go to [vercel.com/dashboard](https://vercel.com/dashboard) → **fitness-tracker** project
+   - **Settings** → **Git** → **Connect Git Repository**
+   - Select your GitHub repo → every `git push` redeploys automatically
+
+### Manual redeploy (without GitHub)
 
 ```bash
 npm run build:web
-npx vercel deploy dist --prod --yes
+npx vercel --prod --yes
 ```
-
-Or connect the GitHub repo to Vercel for automatic deploys on every push (recommended).
 
 ---
 

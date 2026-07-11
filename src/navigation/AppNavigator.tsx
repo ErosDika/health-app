@@ -1,79 +1,125 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, View, StyleSheet } from "react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { useDatabase } from "../db/useDatabase";
+import { Text } from "react-native";
+import { useAuth } from "../context/AuthContext";
+import { AppShell } from "../components/layout/AppShell";
+import { LoadingState } from "../components/ui/LoadingState";
+import { LandingScreen } from "../screens/auth/LandingScreen";
+import { LoginScreen } from "../screens/auth/LoginScreen";
+import { SignUpScreen } from "../screens/auth/SignUpScreen";
+import { ForgotPasswordScreen } from "../screens/auth/ForgotPasswordScreen";
+import { OnboardingScreen } from "../screens/onboarding/OnboardingScreen";
 import { DashboardScreen } from "../screens/DashboardScreen";
-import { ProgressScreen } from "../screens/ProgressScreen";
-import { InsightsScreen } from "../screens/InsightsScreen";
-import { HistoryScreen } from "../screens/HistoryScreen";
-import { SettingsScreen } from "../screens/SettingsScreen";
 import { FoodScreen } from "../screens/FoodScreen";
-import { FoodSearchScreen } from "../screens/FoodSearchScreen";
-import { BarcodeScannerScreen } from "../screens/BarcodeScannerScreen";
-import { PhotoEstimateScreen } from "../screens/PhotoEstimateScreen";
+import { WaterScreen } from "../screens/WaterScreen";
+import { WorkoutHomeScreen } from "../screens/WorkoutHomeScreen";
+import { ProgressScreen } from "../screens/ProgressScreen";
+import { ProfileScreen } from "../screens/ProfileScreen";
 import { WorkoutSessionScreen } from "../screens/WorkoutSessionScreen";
-import { WorkoutDetailScreen } from "../screens/WorkoutDetailScreen";
 import { AddWeightScreen } from "../screens/AddWeightScreen";
-import { ProfileSetupScreen } from "../screens/ProfileSetupScreen";
-import { hasProfile } from "../db/repository";
-import { RootStackParamList, TabParamList } from "./types";
+import { AuthStackParamList, RootStackParamList, TabParamList } from "./types";
+import { navTheme, stackScreenOptions, tabScreenOptions } from "./theme";
+import { colors } from "../theme";
 
+const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const Tabs = createBottomTabNavigator<TabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
+const tabIcons: Record<keyof TabParamList, string> = {
+  Dashboard: "◉",
+  Food: "🍽",
+  Water: "💧",
+  Workout: "🏋",
+  Progress: "📈",
+  Profile: "👤",
+};
+
 const MainTabs = () => (
-  <Tabs.Navigator>
-    <Tabs.Screen name="Dashboard" component={DashboardScreen} />
-    <Tabs.Screen name="Progress" component={ProgressScreen} />
-    <Tabs.Screen name="Insights" component={InsightsScreen} />
-    <Tabs.Screen name="History" component={HistoryScreen} />
-    <Tabs.Screen name="Settings" component={SettingsScreen} />
-  </Tabs.Navigator>
+  <AppShell>
+    <Tabs.Navigator screenOptions={tabScreenOptions}>
+      {(
+        [
+          ["Dashboard", "Home"],
+          ["Food", "Food"],
+          ["Water", "Water"],
+          ["Workout", "Workout"],
+          ["Progress", "Progress"],
+          ["Profile", "Profile"],
+        ] as const
+      ).map(([name, label]) => (
+        <Tabs.Screen
+          key={name}
+          name={name}
+          component={
+            {
+              Dashboard: DashboardScreen,
+              Food: FoodScreen,
+              Water: WaterScreen,
+              Workout: WorkoutHomeScreen,
+              Progress: ProgressScreen,
+              Profile: ProfileScreen,
+            }[name]
+          }
+          options={{
+            tabBarLabel: label,
+            tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>{tabIcons[name]}</Text>,
+          }}
+        />
+      ))}
+    </Tabs.Navigator>
+  </AppShell>
 );
 
-const AppStack = () => {
-  const db = useDatabase();
-  const [ready, setReady] = useState(false);
-  const [profileExists, setProfileExists] = useState(false);
+const AuthNavigator = () => (
+  <AuthStack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+    <AuthStack.Screen name="Landing" component={LandingScreen} />
+    <AuthStack.Screen name="Login" component={LoginScreen} />
+    <AuthStack.Screen name="SignUp" component={SignUpScreen} />
+    <AuthStack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+  </AuthStack.Navigator>
+);
 
-  useEffect(() => {
-    hasProfile(db).then((exists) => {
-      setProfileExists(exists);
-      setReady(true);
-    });
-  }, [db]);
+function getNavKey(userId: string | undefined, onboardingComplete: boolean | undefined): string {
+  if (!userId) return "guest";
+  if (!onboardingComplete) return `onboarding-${userId}`;
+  return `app-${userId}`;
+}
 
-  if (!ready) {
-    return (
-      <View style={styles.loading}>
-        <ActivityIndicator size="large" color="#2563eb" />
-      </View>
-    );
+const RootNavigator = () => {
+  const { user, session, profile, loading } = useAuth();
+
+  if (loading) {
+    return <LoadingState message="Checking session..." />;
   }
 
+  const isLoggedIn = Boolean(user && session);
+  const onboardingDone = profile?.onboarding_complete === true;
+
   return (
-    <Stack.Navigator initialRouteName={profileExists ? "MainTabs" : "ProfileSetup"}>
-      <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="MainTabs" component={MainTabs} options={{ headerShown: false }} />
-      <Stack.Screen name="Food" component={FoodScreen} />
-      <Stack.Screen name="FoodSearch" component={FoodSearchScreen} options={{ title: "Search Food" }} />
-      <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} options={{ title: "Scan Barcode" }} />
-      <Stack.Screen name="PhotoEstimate" component={PhotoEstimateScreen} options={{ title: "Scan Photo" }} />
-      <Stack.Screen name="WorkoutSession" component={WorkoutSessionScreen} options={{ title: "Workout" }} />
-      <Stack.Screen name="WorkoutDetail" component={WorkoutDetailScreen} options={{ title: "Workout Detail" }} />
-      <Stack.Screen name="AddWeight" component={AddWeightScreen} options={{ title: "Add Weight" }} />
+    <Stack.Navigator screenOptions={{ ...stackScreenOptions, animation: "fade" }}>
+      {!isLoggedIn ? (
+        <Stack.Screen name="Auth" component={AuthNavigator} options={{ headerShown: false }} />
+      ) : !onboardingDone ? (
+        <Stack.Screen name="Onboarding" component={OnboardingScreen} options={{ headerShown: false }} />
+      ) : (
+        <>
+          <Stack.Screen name="MainTabs" component={MainTabs} options={{ headerShown: false }} />
+          <Stack.Screen name="WorkoutSession" component={WorkoutSessionScreen} options={{ title: "Workout" }} />
+          <Stack.Screen name="AddWeight" component={AddWeightScreen} options={{ title: "Log Weight" }} />
+        </>
+      )}
     </Stack.Navigator>
   );
 };
 
-export const AppNavigator = () => (
-  <NavigationContainer>
-    <AppStack />
-  </NavigationContainer>
-);
+export const AppNavigator = () => {
+  const { user, profile, loading } = useAuth();
+  const navKey = loading ? "loading" : getNavKey(user?.id, profile?.onboarding_complete);
 
-const styles = StyleSheet.create({
-  loading: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#f9fafb" },
-});
+  return (
+    <NavigationContainer key={navKey} theme={navTheme}>
+      <RootNavigator />
+    </NavigationContainer>
+  );
+};

@@ -1,11 +1,11 @@
 import "react-native-gesture-handler";
-import { DatabaseProvider } from "./src/db/DatabaseProvider";
+import { AuthProvider } from "./src/context/AuthContext";
 import { AppNavigator } from "./src/navigation/AppNavigator";
 
 export default function App() {
   return (
-    <DatabaseProvider>
+    <AuthProvider>
       <AppNavigator />
-    </DatabaseProvider>
+    </AuthProvider>
   );
 }

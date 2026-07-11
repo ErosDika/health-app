@@ -1,253 +1,164 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
-import { useDatabase } from "../db/useDatabase";
-import {
-  addWorkoutExercise,
-  completeWorkout,
-  getActiveWorkout,
-  getPreviousExercisePerformance,
-  getWorkoutExercises,
-  startWorkout,
-} from "../db/repository";
-import { PreviousExercisePerformance, WorkoutExercise } from "../types";
+import { useCallback, useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { RouteProp, useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { EmptyState } from "../components/ui/EmptyState";
+import { ModalSheet } from "../components/ui/ModalSheet";
+import { PageHeader } from "../components/ui/PageHeader";
+import { Screen } from "../components/ui/Screen";
+import { TextField } from "../components/ui/TextField";
+import { addExercise, addSet, completeWorkout, getWorkoutDetail, updateSet } from "../services/dataService";
+import { RootStackParamList } from "../navigation/types";
+import { colors, layout, radius, spacing, typography } from "../theme";
 
-const emptyExercise = { exercise_name: "", sets: "", reps: "", weight: "", notes: "" };
+type Route = RouteProp<RootStackParamList, "WorkoutSession">;
 
-const formatPerformance = (perf: PreviousExercisePerformance) => {
-  if (perf.weight) return `${perf.weight} kg × ${perf.reps ?? "?"}`;
-  if (perf.reps) return `${perf.reps} reps`;
-  return null;
-};
-
-const computeDelta = (
-  previous: PreviousExercisePerformance | null,
-  current: { weight: number | null; reps: number | null }
-) => {
-  if (!previous) return null;
-  if (current.weight && previous.weight) {
-    const diff = current.weight - previous.weight;
-    if (Math.abs(diff) < 0.01) return "Same weight";
-    return diff > 0 ? `+${diff.toFixed(1)} kg` : `${diff.toFixed(1)} kg`;
-  }
-  if (current.reps && previous.reps) {
-    const diff = current.reps - previous.reps;
-    if (diff === 0) return "Same reps";
-    return diff > 0 ? `+${diff} reps` : `${diff} reps`;
-  }
-  return null;
-};
+type SetRow = { id: string; set_number: number; reps: number | null; weight_kg: number | null; completed: boolean };
+type Exercise = { id: string; exercise_name: string; sets: SetRow[] };
 
 export const WorkoutSessionScreen = () => {
-  const db = useDatabase();
-  const [activeWorkoutId, setActiveWorkoutId] = useState<number | null>(null);
+  const { params } = useRoute<Route>();
+  const navigation = useNavigation();
+  const [exercises, setExercises] = useState<Exercise[]>([]);
   const [workoutName, setWorkoutName] = useState("");
-  const [exercises, setExercises] = useState<WorkoutExercise[]>([]);
-  const [exerciseForm, setExerciseForm] = useState(emptyExercise);
-  const [previousPerf, setPreviousPerf] = useState<PreviousExercisePerformance | null>(null);
+  const [completed, setCompleted] = useState(false);
+  const [addExOpen, setAddExOpen] = useState(false);
+  const [exName, setExName] = useState("");
+  const [finishing, setFinishing] = useState(false);
 
-  const refresh = useCallback(async () => {
-    const active = await getActiveWorkout(db);
-    setActiveWorkoutId(active?.id ?? null);
-    setWorkoutName(active?.notes ?? "");
-    if (active?.id) {
-      setExercises(await getWorkoutExercises(db, active.id));
-    } else {
-      setExercises([]);
-    }
-  }, [db]);
+  const load = useCallback(async () => {
+    const { workout, exercises: ex } = await getWorkoutDetail(params.workoutId);
+    setWorkoutName(workout?.name ?? "Workout");
+    setCompleted(workout?.completed ?? false);
+    setExercises(ex as Exercise[]);
+  }, [params.workoutId]);
 
-  useFocusEffect(
-    useCallback(() => {
-      refresh();
-    }, [refresh])
-  );
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  useEffect(() => {
-    const name = exerciseForm.exercise_name.trim();
-    if (!name || name.length < 2) {
-      setPreviousPerf(null);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      const perf = await getPreviousExercisePerformance(db, name, activeWorkoutId);
-      setPreviousPerf(perf);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [db, exerciseForm.exercise_name, activeWorkoutId]);
-
-  const currentEntry = useMemo(
-    () => ({
-      weight: Number(exerciseForm.weight) || null,
-      reps: Number(exerciseForm.reps) || null,
-    }),
-    [exerciseForm.weight, exerciseForm.reps]
-  );
-
-  const progressDelta = computeDelta(previousPerf, currentEntry);
-
-  const onStart = async () => {
-    if (activeWorkoutId) return;
-    const id = await startWorkout(db, workoutName);
-    setActiveWorkoutId(id);
-    await refresh();
+  const addExerciseRow = async () => {
+    if (!exName.trim()) return;
+    const ex = await addExercise(params.workoutId, exName.trim(), exercises.length);
+    if (ex.id) await addSet(ex.id, 1);
+    setAddExOpen(false);
+    setExName("");
+    load();
   };
 
-  const onAddExercise = async () => {
-    if (!activeWorkoutId || !exerciseForm.exercise_name.trim()) return;
-    await addWorkoutExercise(db, activeWorkoutId, {
-      exercise_name: exerciseForm.exercise_name.trim(),
-      sets: Number(exerciseForm.sets) || null,
-      reps: Number(exerciseForm.reps) || null,
-      weight: Number(exerciseForm.weight) || null,
-      notes: exerciseForm.notes || null,
-      sort_order: exercises.length,
-    });
-    setExerciseForm(emptyExercise);
-    setPreviousPerf(null);
-    await refresh();
+  const addSetRow = async (exerciseId: string, currentSets: number) => {
+    await addSet(exerciseId, currentSets + 1);
+    load();
   };
 
-  const onComplete = async () => {
-    if (!activeWorkoutId) return;
-    await completeWorkout(db, activeWorkoutId, workoutName.trim() || undefined);
-    Alert.alert("Workout completed");
-    setActiveWorkoutId(null);
-    setWorkoutName("");
-    setExercises([]);
-    await refresh();
+  const toggleSet = async (set: SetRow) => {
+    await updateSet(set.id, { completed: !set.completed });
+    load();
   };
+
+  const updateSetField = async (set: SetRow, field: "reps" | "weight_kg", value: string) => {
+    await updateSet(set.id, { [field]: Number(value) || 0 });
+    load();
+  };
+
+  const finish = async () => {
+    setFinishing(true);
+    await completeWorkout(params.workoutId);
+    setCompleted(true);
+    setFinishing(false);
+    navigation.goBack();
+  };
+
+  const completedSets = exercises.reduce((s, ex) => s + ex.sets.filter((set) => set.completed).length, 0);
+  const totalSets = exercises.reduce((s, ex) => s + ex.sets.length, 0);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.header}>Workout session</Text>
-      {!activeWorkoutId ? (
-        <>
-          <TextInput
-            value={workoutName}
-            onChangeText={setWorkoutName}
-            placeholder="Workout name (e.g. Chest + Triceps)"
-            style={styles.input}
-          />
-          <Pressable style={styles.primaryButton} onPress={onStart}>
-            <Text style={styles.primaryText}>Start Workout</Text>
-          </Pressable>
-        </>
+    <Screen>
+      <PageHeader
+        title={workoutName}
+        subtitle={completed ? "Completed" : "In progress"}
+        badge={totalSets > 0 ? `${completedSets}/${totalSets} sets done` : undefined}
+      />
+
+      {exercises.length > 0 ? (
+        exercises.map((ex) => (
+          <Card key={ex.id} style={styles.exCard}>
+            <Text style={styles.exName}>{ex.exercise_name}</Text>
+            <View style={styles.setHeader}>
+              <Text style={styles.col}>Set</Text>
+              <Text style={styles.col}>kg</Text>
+              <Text style={styles.col}>Reps</Text>
+              <Text style={styles.col}>✓</Text>
+            </View>
+            {ex.sets.map((s) => (
+              <View key={s.id} style={styles.setRow}>
+                <Text style={styles.setNum}>{s.set_number}</Text>
+                <TextInput
+                  style={styles.input}
+                  keyboardType="numeric"
+                  defaultValue={String(s.weight_kg ?? 0)}
+                  onEndEditing={(e) => updateSetField(s, "weight_kg", e.nativeEvent.text)}
+                  placeholderTextColor={colors.textMuted}
+                />
+                <TextInput
+                  style={styles.input}
+                  keyboardType="numeric"
+                  defaultValue={String(s.reps ?? 0)}
+                  onEndEditing={(e) => updateSetField(s, "reps", e.nativeEvent.text)}
+                  placeholderTextColor={colors.textMuted}
+                />
+                <Pressable onPress={() => toggleSet(s)} style={[styles.check, s.completed && styles.checkDone]}>
+                  <Text style={s.completed ? styles.checkMark : undefined}>{s.completed ? "✓" : ""}</Text>
+                </Pressable>
+              </View>
+            ))}
+            <Button label="Add set" variant="chip" onPress={() => addSetRow(ex.id, ex.sets.length)} />
+          </Card>
+        ))
       ) : (
-        <>
-          <Text style={styles.activeLabel}>{workoutName.trim() || `Active workout #${activeWorkoutId}`}</Text>
-          <TextInput
-            value={workoutName}
-            onChangeText={setWorkoutName}
-            placeholder="Workout name"
-            style={styles.input}
-          />
-        </>
+        <EmptyState icon="🏋" title="No exercises yet" message="Add your first exercise to start logging sets" />
       )}
 
-      {activeWorkoutId ? (
-        <>
-          <View style={styles.card}>
-            <Text style={styles.subheader}>Add exercise</Text>
-            <TextInput
-              value={exerciseForm.exercise_name}
-              onChangeText={(v) => setExerciseForm((p) => ({ ...p, exercise_name: v }))}
-              placeholder="Exercise name"
-              style={styles.input}
-            />
-            {previousPerf && formatPerformance(previousPerf) ? (
-              <Text style={styles.lastTime}>Last time: {formatPerformance(previousPerf)}</Text>
-            ) : null}
-            <View style={styles.rowInputs}>
-              <TextInput
-                value={exerciseForm.sets}
-                onChangeText={(v) => setExerciseForm((p) => ({ ...p, sets: v }))}
-                placeholder="Sets"
-                keyboardType="numeric"
-                style={[styles.input, styles.small]}
-              />
-              <TextInput
-                value={exerciseForm.reps}
-                onChangeText={(v) => setExerciseForm((p) => ({ ...p, reps: v }))}
-                placeholder="Reps"
-                keyboardType="numeric"
-                style={[styles.input, styles.small]}
-              />
-              <TextInput
-                value={exerciseForm.weight}
-                onChangeText={(v) => setExerciseForm((p) => ({ ...p, weight: v }))}
-                placeholder="Weight (kg)"
-                keyboardType="numeric"
-                style={[styles.input, styles.small]}
-              />
-            </View>
-            {(currentEntry.weight || currentEntry.reps) && (
-              <View style={styles.deltaBox}>
-                <Text style={styles.deltaToday}>
-                  Today: {currentEntry.weight ? `${currentEntry.weight} kg` : ""}
-                  {currentEntry.weight && currentEntry.reps ? " × " : ""}
-                  {currentEntry.reps ? `${currentEntry.reps}` : ""}
-                  {!currentEntry.weight && currentEntry.reps ? " reps" : ""}
-                </Text>
-                {progressDelta ? <Text style={styles.deltaProgress}>Progress: {progressDelta}</Text> : null}
-              </View>
-            )}
-            <TextInput
-              value={exerciseForm.notes}
-              onChangeText={(v) => setExerciseForm((p) => ({ ...p, notes: v }))}
-              placeholder="Notes"
-              style={styles.input}
-            />
-            <Pressable style={styles.secondaryButton} onPress={onAddExercise}>
-              <Text style={styles.secondaryText}>Add Exercise</Text>
-            </Pressable>
-          </View>
+      <Button label="Add exercise" variant="secondary" fullWidth onPress={() => setAddExOpen(true)} />
+      {!completed && (
+        <Button label="Finish workout" fullWidth loading={finishing} onPress={finish} />
+      )}
 
-          <Text style={styles.subheader}>Exercises</Text>
-          <FlatList
-            data={exercises}
-            keyExtractor={(item) => String(item.id)}
-            scrollEnabled={false}
-            renderItem={({ item }) => (
-              <View style={styles.exerciseRow}>
-                <Text style={styles.exerciseName}>{item.exercise_name}</Text>
-                <Text style={styles.exerciseMeta}>
-                  {item.sets ?? "-"} sets × {item.reps ?? "-"} reps
-                  {item.weight ? ` × ${item.weight}kg` : ""}
-                </Text>
-                {item.notes ? <Text style={styles.exerciseMeta}>{item.notes}</Text> : null}
-              </View>
-            )}
-          />
-
-          <Pressable style={styles.primaryButton} onPress={onComplete}>
-            <Text style={styles.primaryText}>Mark Complete</Text>
-          </Pressable>
-        </>
-      ) : null}
-    </ScrollView>
+      <ModalSheet visible={addExOpen} onClose={() => setAddExOpen(false)} title="Add exercise">
+        <TextField label="Exercise name" value={exName} onChangeText={setExName} placeholder="e.g. Bench Press" />
+        <Button label="Add" fullWidth onPress={addExerciseRow} style={{ marginTop: spacing.md }} />
+      </ModalSheet>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
-  content: { padding: 16, gap: 10, paddingBottom: 24 },
-  header: { fontSize: 24, fontWeight: "700", color: "#111827" },
-  subheader: { fontSize: 16, fontWeight: "600", color: "#111827" },
-  activeLabel: { fontSize: 14, color: "#2563eb", fontWeight: "600" },
-  card: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#e5e7eb", borderRadius: 10, padding: 10, gap: 8 },
-  input: { borderWidth: 1, borderColor: "#d1d5db", borderRadius: 8, padding: 8, backgroundColor: "#fff" },
-  rowInputs: { flexDirection: "row", gap: 8 },
-  small: { flex: 1 },
-  lastTime: { fontSize: 13, color: "#6b7280", fontStyle: "italic" },
-  deltaBox: { backgroundColor: "#f0fdf4", borderRadius: 8, padding: 8, gap: 2 },
-  deltaToday: { fontSize: 13, fontWeight: "600", color: "#166534" },
-  deltaProgress: { fontSize: 13, color: "#15803d" },
-  exerciseRow: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#e5e7eb", borderRadius: 10, padding: 10, marginTop: 6 },
-  exerciseName: { fontSize: 14, fontWeight: "600" },
-  exerciseMeta: { fontSize: 12, color: "#6b7280", marginTop: 2 },
-  primaryButton: { backgroundColor: "#2563eb", borderRadius: 8, padding: 12, alignItems: "center" },
-  primaryText: { color: "#fff", fontWeight: "600" },
-  secondaryButton: { backgroundColor: "#ecfeff", borderRadius: 8, padding: 10, alignItems: "center" },
-  secondaryText: { color: "#0e7490", fontWeight: "600" },
+  exCard: { gap: spacing.sm },
+  exName: { ...typography.h3, color: colors.text },
+  setHeader: { flexDirection: "row", marginTop: spacing.sm },
+  col: { flex: 1, ...typography.micro, color: colors.textMuted, textAlign: "center" },
+  setRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
+  setNum: { flex: 1, textAlign: "center", color: colors.textMuted },
+  input: {
+    flex: 1,
+    backgroundColor: colors.cardSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    color: colors.text,
+    textAlign: "center",
+    padding: spacing.sm,
+    minHeight: layout.minTapTarget,
+    fontSize: 15,
+  },
+  check: {
+    flex: 1,
+    minHeight: layout.minTapTarget,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkDone: { backgroundColor: colors.proteinTint, borderColor: colors.accent },
+  checkMark: { color: colors.accent, fontWeight: "800", fontSize: 16 },
 });

@@ -1,223 +1,225 @@
-import { useCallback, useMemo, useState } from "react";
-import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useDatabase } from "../db/useDatabase";
+import { useCallback, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
+import { useAuth } from "../context/AuthContext";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { CircularProgress } from "../components/ui/CircularProgress";
+import { EmptyState } from "../components/ui/EmptyState";
+import { ModalSheet } from "../components/ui/ModalSheet";
+import { PageHeader } from "../components/ui/PageHeader";
+import { Screen } from "../components/ui/Screen";
+import { SectionHeader } from "../components/ui/SectionHeader";
+import { TextField } from "../components/ui/TextField";
 import {
-  deleteFoodLogEntry,
-  getRecentFoods,
+  addFoodEntry,
+  addSavedMeal,
+  deleteFoodEntry,
+  getDailyTotals,
+  getFoodEntries,
   getSavedMeals,
-  getTodayFoodLog,
-  logFoodFromSaved,
-  logManualFood,
-  relogFoodEntry,
-} from "../db/repository";
-import { FoodLogEntry, SavedMeal } from "../types";
-import { RootStackParamList } from "../navigation/types";
-import { isNative } from "../utils/platform";
+  logSavedMeal,
+} from "../services/dataService";
+import { FoodEntry, SavedMeal } from "../types/app";
+import { colors, spacing, typography } from "../theme";
+import { getTodayDate } from "../utils/date";
+import { clampProgress } from "../utils/greeting";
 
-const emptyManual = { name: "", calories: "", protein: "", carbs: "", fat: "" };
+const MEALS = ["breakfast", "lunch", "dinner", "snack"] as const;
+const MEAL_ICONS: Record<string, string> = { breakfast: "🌅", lunch: "☀️", dinner: "🌙", snack: "🍎" };
 
 export const FoodScreen = () => {
-  const db = useDatabase();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const [savedMeals, setSavedMeals] = useState<SavedMeal[]>([]);
-  const [recentFoods, setRecentFoods] = useState<FoodLogEntry[]>([]);
-  const [todayLog, setTodayLog] = useState<FoodLogEntry[]>([]);
-  const [manual, setManual] = useState(emptyManual);
-  const [saveAsMeal, setSaveAsMeal] = useState(false);
+  const { user, profile } = useAuth();
+  const [entries, setEntries] = useState<FoodEntry[]>([]);
+  const [saved, setSaved] = useState<SavedMeal[]>([]);
+  const [totals, setTotals] = useState({ calories: 0, protein: 0, carbs: 0, fat: 0 });
+  const [modal, setModal] = useState(false);
+  const [name, setName] = useState("");
+  const [calories, setCalories] = useState("");
+  const [protein, setProtein] = useState("");
+  const [carbs, setCarbs] = useState("");
+  const [fat, setFat] = useState("");
+  const [mealType, setMealType] = useState<(typeof MEALS)[number]>("lunch");
+  const [saveFav, setSaveFav] = useState(false);
 
-  const refresh = useCallback(async () => {
-    const [saved, recent, today] = await Promise.all([getSavedMeals(db), getRecentFoods(db), getTodayFoodLog(db)]);
-    setSavedMeals(saved);
-    setRecentFoods(recent);
-    setTodayLog(today);
-  }, [db]);
+  const load = useCallback(async () => {
+    if (!user) return;
+    const [f, s, t] = await Promise.all([
+      getFoodEntries(user.id).then((r) => (r.data as FoodEntry[]) ?? []),
+      getSavedMeals(user.id),
+      getDailyTotals(user.id),
+    ]);
+    setEntries(f);
+    setSaved(s);
+    setTotals(t);
+  }, [user]);
 
-  useFocusEffect(
-    useCallback(() => {
-      refresh();
-    }, [refresh])
-  );
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const sortedMeals = useMemo(
-    () => [...savedMeals].sort((a, b) => b.is_favorite - a.is_favorite || b.id - a.id),
-    [savedMeals]
-  );
-
-  const quickLog = async (savedMealId: number) => {
-    await logFoodFromSaved(db, savedMealId);
-    await refresh();
+  const resetForm = () => {
+    setName("");
+    setCalories("");
+    setProtein("");
+    setCarbs("");
+    setFat("");
+    setSaveFav(false);
   };
 
-  const submitManual = async () => {
-    if (!manual.name.trim()) return;
-    await logManualFood(
-      db,
-      {
-        name: manual.name.trim(),
-        calories: Number(manual.calories) || 0,
-        protein: Number(manual.protein) || 0,
-        carbs: Number(manual.carbs) || 0,
-        fat: Number(manual.fat) || 0,
-      },
-      saveAsMeal
-    );
-    setManual(emptyManual);
-    setSaveAsMeal(false);
-    await refresh();
+  const submit = async () => {
+    if (!user || !name.trim()) return;
+    await addFoodEntry(user.id, {
+      date: getTodayDate(),
+      meal_type: mealType,
+      food_name: name.trim(),
+      calories: Number(calories) || 0,
+      protein: Number(protein) || 0,
+      carbs: Number(carbs) || 0,
+      fat: Number(fat) || 0,
+    });
+    if (saveFav) {
+      await addSavedMeal(user.id, {
+        name: name.trim(),
+        calories: Number(calories) || 0,
+        protein: Number(protein) || 0,
+        carbs: Number(carbs) || 0,
+        fat: Number(fat) || 0,
+        is_favorite: true,
+      });
+    }
+    setModal(false);
+    resetForm();
+    load();
   };
+
+  const quickLog = async (meal: SavedMeal) => {
+    if (!user) return;
+    await logSavedMeal(user.id, meal, mealType);
+    load();
+  };
+
+  const remove = async (id: string) => {
+    await deleteFoodEntry(id);
+    load();
+  };
+
+  const calGoal = profile?.calorie_goal ?? 2300;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.header}>Add food fast</Text>
-      <Text style={styles.subheader}>Saved meals (one tap)</Text>
-      <View style={styles.entryRow}>
-        <Pressable style={styles.entryButton} onPress={() => navigation.navigate("FoodSearch")}>
-          <Text style={styles.entryButtonText}>Search food database</Text>
-        </Pressable>
-        {isNative ? (
-          <Pressable style={styles.entryButton} onPress={() => navigation.navigate("BarcodeScanner")}>
-            <Text style={styles.entryButtonText}>Scan barcode</Text>
-          </Pressable>
-        ) : null}
-      </View>
-      {isNative ? (
-        <Pressable style={styles.entryButton} onPress={() => navigation.navigate("PhotoEstimate")}>
-          <Text style={styles.entryButtonText}>Scan photo</Text>
-        </Pressable>
-      ) : (
-        <Text style={styles.webNote}>Barcode and photo scanning are available in the mobile app.</Text>
-      )}
+    <Screen>
+      <PageHeader title="Food" subtitle="Track meals and hit your macro goals" />
 
-      <FlatList
-        data={sortedMeals}
-        keyExtractor={(item) => String(item.id)}
-        scrollEnabled={false}
-        numColumns={2}
-        columnWrapperStyle={{ gap: 8 }}
-        contentContainerStyle={{ gap: 8 }}
-        renderItem={({ item }) => (
-          <Pressable style={styles.mealCard} onPress={() => quickLog(item.id)}>
-            <Text style={styles.mealName}>{item.is_favorite ? "⭐ " : ""}{item.name}</Text>
-            <Text style={styles.mealMeta}>
-              {Math.round(item.calories)} kcal | {Math.round(item.protein)}p
+      <Card style={styles.summary}>
+        <View style={styles.summaryRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.summaryLabel}>Today's calories</Text>
+            <Text style={styles.summaryVal}>
+              {totals.calories} <Text style={styles.summaryUnit}>/ {calGoal}</Text>
             </Text>
-          </Pressable>
-        )}
-      />
+            <Text style={styles.macroLine}>
+              P {Math.round(totals.protein)}g · C {Math.round(totals.carbs)}g · F {Math.round(totals.fat)}g
+            </Text>
+          </View>
+          <CircularProgress
+            progress={clampProgress(totals.calories, calGoal)}
+            size={88}
+            color={colors.calories}
+            label={`${Math.round(clampProgress(totals.calories, calGoal) * 100)}%`}
+          />
+        </View>
+      </Card>
 
-      <Text style={styles.subheader}>Recently logged</Text>
-      {recentFoods.map((food) => (
-        <Pressable
-          key={food.id}
-          style={styles.row}
-          onPress={() => {
-            if (food.saved_meal_id) {
-              quickLog(food.saved_meal_id);
-            } else {
-              relogFoodEntry(db, food.id).then(refresh);
-            }
-          }}
-        >
-          <Text style={styles.rowTitle}>{food.name}</Text>
-          <Text style={styles.rowMeta}>{Math.round(food.calories)} kcal</Text>
-        </Pressable>
-      ))}
+      <Button label="＋ Add Food" fullWidth onPress={() => setModal(true)} />
 
-      <Text style={styles.subheader}>Manual entry</Text>
-      <View style={styles.card}>
-        <TextInput
-          style={styles.input}
-          value={manual.name}
-          onChangeText={(v) => setManual((p) => ({ ...p, name: v }))}
-          placeholder="Name"
-        />
-        <View style={styles.inlineInputs}>
-          {(["calories", "protein", "carbs", "fat"] as const).map((field) => (
-            <TextInput
-              key={field}
-              style={[styles.input, styles.smallInput]}
-              value={manual[field]}
-              onChangeText={(v) => setManual((p) => ({ ...p, [field]: v }))}
-              placeholder={field}
-              keyboardType="numeric"
-            />
+      <SectionHeader title="Saved meals" subtitle="Tap to log instantly" />
+      {saved.length > 0 ? (
+        <View style={styles.savedGrid}>
+          {saved.map((m) => (
+            <Card key={m.id} style={styles.savedCard} onPress={() => quickLog(m)}>
+              <Text style={styles.savedName}>{m.name}</Text>
+              <Text style={styles.savedCal}>{m.calories} kcal</Text>
+              <Text style={styles.savedMacro}>
+                P{m.protein} · C{m.carbs} · F{m.fat}
+              </Text>
+            </Card>
           ))}
         </View>
-        <Pressable style={styles.secondaryButton} onPress={() => setSaveAsMeal((p) => !p)}>
-          <Text>{saveAsMeal ? "✓ Will save as new saved meal" : "Save as new saved meal?"}</Text>
-        </Pressable>
-        <Pressable style={styles.primaryButton} onPress={submitManual}>
-          <Text style={styles.primaryText}>Log manual food</Text>
-        </Pressable>
-      </View>
+      ) : (
+        <EmptyState icon="⭐" title="No saved meals" message="Save frequent meals for 1-tap logging" />
+      )}
 
-      <Text style={styles.subheader}>Today's food log</Text>
-      {todayLog.map((item) => (
-        <Pressable
-          key={item.id}
-          style={styles.row}
-          onPress={() =>
-            Alert.alert("Delete log?", item.name, [
-              { text: "Cancel", style: "cancel" },
-              {
-                text: "Delete",
-                style: "destructive",
-                onPress: async () => {
-                  await deleteFoodLogEntry(db, item.id);
-                  await refresh();
-                },
-              },
-            ])
-          }
-        >
-          <Text style={styles.rowTitle}>{item.name}</Text>
-          <Text style={styles.rowMeta}>
-            {Math.round(item.calories)} kcal | {Math.round(item.protein)}p
-          </Text>
-        </Pressable>
-      ))}
-    </ScrollView>
+      <SectionHeader title="Today's log" />
+      {entries.length > 0 ? (
+        entries.map((e) => (
+          <Card key={e.id}>
+            <View style={styles.row}>
+              <Text style={styles.mealIcon}>{MEAL_ICONS[e.meal_type ?? "snack"] ?? "🍽"}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.foodName}>{e.food_name}</Text>
+                <Text style={styles.meta}>
+                  {e.meal_type ?? "meal"} · {e.calories} kcal
+                </Text>
+                <Text style={styles.metaSmall}>
+                  P{e.protein}g · C{e.carbs}g · F{e.fat}g
+                </Text>
+              </View>
+              <Button label="✕" variant="ghost" onPress={() => remove(e.id)} />
+            </View>
+          </Card>
+        ))
+      ) : (
+        <EmptyState icon="🍽" title="No meals logged yet" message="Add your first meal to start tracking" />
+      )}
+
+      <ModalSheet visible={modal} onClose={() => { setModal(false); resetForm(); }} title="Add food" subtitle="Enter nutrition details">
+        <View style={styles.form}>
+          <TextField label="Food name" value={name} onChangeText={setName} placeholder="e.g. Chicken + Rice" />
+          <View style={styles.macroInputs}>
+            <TextField label="Calories" value={calories} onChangeText={setCalories} keyboardType="numeric" style={styles.macroField} />
+            <TextField label="Protein" value={protein} onChangeText={setProtein} keyboardType="numeric" style={styles.macroField} />
+          </View>
+          <View style={styles.macroInputs}>
+            <TextField label="Carbs" value={carbs} onChangeText={setCarbs} keyboardType="numeric" style={styles.macroField} />
+            <TextField label="Fat" value={fat} onChangeText={setFat} keyboardType="numeric" style={styles.macroField} />
+          </View>
+          <Text style={styles.label}>Meal type</Text>
+          <View style={styles.mealBtns}>
+            {MEALS.map((m) => (
+              <Button key={m} label={m} variant={mealType === m ? "primary" : "chip"} onPress={() => setMealType(m)} />
+            ))}
+          </View>
+          <Button
+            label={saveFav ? "✓ Save as frequent meal" : "Save as frequent meal"}
+            variant="secondary"
+            fullWidth
+            onPress={() => setSaveFav(!saveFav)}
+          />
+          <Button label="Save entry" fullWidth onPress={submit} />
+        </View>
+      </ModalSheet>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
-  content: { padding: 16, gap: 10, paddingBottom: 28 },
-  header: { fontSize: 24, fontWeight: "700", color: "#111827" },
-  subheader: { fontSize: 16, fontWeight: "600", color: "#111827", marginTop: 8 },
-  entryRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
-  entryButton: { backgroundColor: "#ecfeff", borderWidth: 1, borderColor: "#67e8f9", borderRadius: 8, padding: 10 },
-  entryButtonText: { color: "#0e7490", fontWeight: "600" },
-  webNote: { fontSize: 12, color: "#6b7280", fontStyle: "italic", marginTop: 2 },
-  mealCard: {
-    flex: 1,
-    minHeight: 80,
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
-    borderRadius: 10,
-    padding: 10,
-    justifyContent: "space-between",
-  },
-  mealName: { fontSize: 14, fontWeight: "600" },
-  mealMeta: { fontSize: 12, color: "#6b7280" },
-  row: {
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
-    borderRadius: 10,
-    padding: 10,
-    marginTop: 6,
-  },
-  rowTitle: { fontSize: 14, fontWeight: "600" },
-  rowMeta: { fontSize: 12, color: "#6b7280", marginTop: 2 },
-  card: { backgroundColor: "#fff", borderRadius: 10, borderWidth: 1, borderColor: "#e5e7eb", padding: 10, gap: 8 },
-  input: { borderWidth: 1, borderColor: "#d1d5db", borderRadius: 8, padding: 8, backgroundColor: "#fff" },
-  inlineInputs: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  smallInput: { flexBasis: "48%" },
-  secondaryButton: { borderWidth: 1, borderColor: "#d1d5db", borderRadius: 8, padding: 10, alignItems: "center" },
-  primaryButton: { backgroundColor: "#2563eb", borderRadius: 8, padding: 10, alignItems: "center" },
-  primaryText: { color: "#fff", fontWeight: "600" },
+  summary: { padding: spacing.xl },
+  summaryRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  summaryLabel: { ...typography.caption, color: colors.textMuted, textTransform: "uppercase", letterSpacing: 0.8 },
+  summaryVal: { ...typography.h1, color: colors.text, fontWeight: "800", marginTop: 4 },
+  summaryUnit: { ...typography.body, color: colors.textMuted, fontWeight: "500" },
+  macroLine: { ...typography.caption, color: colors.textSecondary, marginTop: 4 },
+  savedGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  savedCard: { width: "47%", minWidth: 140, gap: 4 },
+  savedName: { ...typography.h3, color: colors.text },
+  savedCal: { ...typography.caption, color: colors.calories, fontWeight: "700" },
+  savedMacro: { ...typography.micro, color: colors.textMuted },
+  row: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  mealIcon: { fontSize: 28 },
+  foodName: { ...typography.h3, color: colors.text },
+  meta: { ...typography.caption, color: colors.textMuted, marginTop: 2 },
+  metaSmall: { ...typography.micro, color: colors.textMuted },
+  form: { gap: spacing.md },
+  macroInputs: { flexDirection: "row", gap: spacing.sm },
+  macroField: { flex: 1 },
+  label: { ...typography.caption, color: colors.textMuted, fontWeight: "600" },
+  mealBtns: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
 });

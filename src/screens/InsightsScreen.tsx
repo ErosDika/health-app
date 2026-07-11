@@ -1,9 +1,12 @@
 import { useCallback, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Text, StyleSheet } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { useDatabase } from "../db/useDatabase";
 import { generateWeeklyReport } from "../utils/insights";
 import { getGoals, getLast7DaysMetrics, getSevenDayWeightAverages, getWeeklyWorkoutCount } from "../db/repository";
+import { Screen } from "../components/ui";
+import { colors } from "../theme";
+import { bodyStyle, displayStyle } from "../theme/typography";
 
 export const InsightsScreen = () => {
   const db = useDatabase();
@@ -37,7 +40,7 @@ export const InsightsScreen = () => {
   );
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <Screen>
       {lines.map((line, index) => (
         <Text
           key={`${index}-${line}`}
@@ -53,15 +56,13 @@ export const InsightsScreen = () => {
           {line}
         </Text>
       ))}
-    </ScrollView>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
-  content: { padding: 16, gap: 6, paddingBottom: 24 },
-  title: { fontSize: 24, fontWeight: "700", color: "#111827", marginBottom: 4 },
-  line: { fontSize: 15, color: "#374151", lineHeight: 22 },
-  suggestionHeader: { fontSize: 16, fontWeight: "600", color: "#111827", marginTop: 8 },
-  suggestion: { fontSize: 15, color: "#1d4ed8", paddingLeft: 4 },
+  title: { ...displayStyle("displayLarge"), color: colors.text, marginBottom: 4 },
+  line: { ...bodyStyle("body"), color: colors.textMuted, lineHeight: 22 },
+  suggestionHeader: { ...bodyStyle("subheading"), color: colors.text, marginTop: 8 },
+  suggestion: { ...bodyStyle("body"), color: colors.water, paddingLeft: 4 },
 });

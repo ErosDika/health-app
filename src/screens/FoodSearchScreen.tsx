@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from "react-native";
 import { useDatabase } from "../db/useDatabase";
 import { LogFoodModal } from "../components/LogFoodModal";
+import { FoodPhotoCard, Screen, TextField } from "../components/ui";
 import { logFoodByGrams, searchFoodCacheByName, upsertFoodCache } from "../db/repository";
 import { searchOpenFoodFacts, OpenFoodItem } from "../services/foodApi";
 import { FoodCacheEntry } from "../types";
+import { colors, spacing } from "../theme";
+import { bodyStyle, displayStyle } from "../theme/typography";
 
 type SearchResult = OpenFoodItem & { key: string; fromCache?: boolean };
 
@@ -55,27 +58,33 @@ export const FoodSearchScreen = () => {
   }, [error, loading, query]);
 
   return (
-    <View style={styles.container}>
+    <Screen scroll={false}>
       <Text style={styles.header}>Search food database</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="e.g. greek yogurt, oats, chicken breast"
+      <TextField
         value={query}
         onChangeText={setQuery}
+        placeholder="e.g. greek yogurt, oats, chicken breast"
       />
-      {loading ? <ActivityIndicator style={{ marginTop: 14 }} /> : null}
+      {loading ? <ActivityIndicator style={{ marginTop: 14 }} color={colors.protein} /> : null}
       <FlatList
+        style={styles.listFlex}
         data={results}
         keyExtractor={(item) => item.key}
-        contentContainerStyle={{ paddingBottom: 20, paddingTop: 8 }}
+        contentContainerStyle={styles.list}
         ListEmptyComponent={emptyState ? <Text style={styles.empty}>{emptyState}</Text> : null}
         renderItem={({ item }) => (
-          <Pressable style={styles.row} onPress={() => setSelected(item)}>
-            <Text style={styles.rowTitle}>{item.name}</Text>
-            <Text style={styles.rowMeta}>
-              {Math.round(item.caloriesPer100g)} kcal / 100g {item.fromCache ? "• cached" : ""}
-            </Text>
-          </Pressable>
+          <FoodPhotoCard
+            name={item.name}
+            calories={item.caloriesPer100g}
+            protein={item.proteinPer100g}
+            carbs={item.carbsPer100g}
+            fat={item.fatPer100g}
+            imageUrl={item.imageUrl}
+            source="database"
+            subtitle={item.fromCache ? "Cached · per 100g" : "Per 100g"}
+            onPress={() => setSelected(item)}
+            style={styles.resultCard}
+          />
         )}
       />
       <LogFoodModal
@@ -97,7 +106,7 @@ export const FoodSearchScreen = () => {
           });
         }}
       />
-    </View>
+    </Screen>
   );
 };
 
@@ -118,6 +127,7 @@ const mergeResults = (online: OpenFoodItem[], cached: FoodCacheEntry[]): SearchR
         proteinPer100g: item.protein_per_100g,
         carbsPer100g: item.carbs_per_100g,
         fatPer100g: item.fat_per_100g,
+        imageUrl: null,
         fromCache: true,
       });
     }
@@ -126,11 +136,9 @@ const mergeResults = (online: OpenFoodItem[], cached: FoodCacheEntry[]): SearchR
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb", padding: 16 },
-  header: { fontSize: 24, fontWeight: "700", color: "#111827", marginBottom: 10 },
-  input: { borderWidth: 1, borderColor: "#d1d5db", borderRadius: 8, padding: 10, backgroundColor: "#fff" },
-  row: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#e5e7eb", borderRadius: 10, padding: 10, marginTop: 8 },
-  rowTitle: { fontSize: 14, fontWeight: "600" },
-  rowMeta: { fontSize: 12, color: "#6b7280", marginTop: 2 },
-  empty: { color: "#6b7280", marginTop: 16 },
+  header: { ...displayStyle("displayLarge"), color: colors.text, marginBottom: spacing.sm },
+  listFlex: { flex: 1 },
+  list: { paddingBottom: spacing.xxl, paddingTop: spacing.sm, gap: spacing.sm },
+  resultCard: { marginBottom: spacing.sm },
+  empty: { ...bodyStyle("body"), color: colors.textMuted, marginTop: spacing.lg },
 });

@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, FlatList, StyleSheet, Text, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { useDatabase } from "../db/useDatabase";
 import { estimateFoodFromPhoto, PhotoEstimateItem } from "../services/photoEstimate";
 import { logFoodByGrams, upsertFoodCache } from "../db/repository";
+import { Button, Card, TextField } from "../components/ui";
+import { colors, spacing, typography } from "../theme";
 
 type EditableEstimate = PhotoEstimateItem & { id: string };
 
@@ -29,15 +31,8 @@ export const PhotoEstimateScreen = () => {
     setLoading(true);
     try {
       const estimated = await estimateFoodFromPhoto(result.assets[0].base64);
-      if (!estimated.length) {
-        throw new Error("No estimated items");
-      }
-      setItems(
-        estimated.map((item, index) => ({
-          ...item,
-          id: `${Date.now()}-${index}`,
-        }))
-      );
+      if (!estimated.length) throw new Error("No estimated items");
+      setItems(estimated.map((item, index) => ({ ...item, id: `${Date.now()}-${index}` })));
       for (const item of estimated) {
         const grams = item.estimated_grams || 100;
         await upsertFoodCache(db, {
@@ -52,7 +47,7 @@ export const PhotoEstimateScreen = () => {
       setNote("AI estimate — adjust if needed");
     } catch {
       setItems([]);
-      setNote("Couldn't read the photo, try again or enter manually.");
+      setNote("Couldn't read the photo. Try again or enter manually.");
       Alert.alert("Couldn't read the photo, try again or enter manually.");
     } finally {
       setLoading(false);
@@ -62,12 +57,7 @@ export const PhotoEstimateScreen = () => {
   const updateItem = (id: string, field: keyof PhotoEstimateItem, value: string) => {
     setItems((prev) =>
       prev.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              [field]: field === "name" ? value : Number(value) || 0,
-            }
-          : item
+        item.id === id ? { ...item, [field]: field === "name" ? value : Number(value) || 0 } : item
       )
     );
   };
@@ -85,68 +75,59 @@ export const PhotoEstimateScreen = () => {
         source: "photo_estimate",
       });
     }
-    Alert.alert("Logged photo estimate items");
+    Alert.alert("Logged", "Photo estimate items saved");
   };
 
   return (
     <View style={styles.container}>
-      <Text style={styles.header}>Scan photo</Text>
       <Text style={styles.note}>{note}</Text>
       <View style={styles.row}>
-        <Pressable style={styles.button} onPress={() => pickImage(true)}>
-          <Text style={styles.buttonText}>Take Photo</Text>
-        </Pressable>
-        <Pressable style={styles.button} onPress={() => pickImage(false)}>
-          <Text style={styles.buttonText}>Choose From Gallery</Text>
-        </Pressable>
+        <Button label="Take photo" onPress={() => pickImage(true)} style={styles.halfBtn} />
+        <Button label="Gallery" variant="secondary" onPress={() => pickImage(false)} style={styles.halfBtn} />
       </View>
       {loading ? <Text style={styles.loading}>Analyzing image...</Text> : null}
 
       <FlatList
         data={items}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{ paddingTop: 8, paddingBottom: 20 }}
+        contentContainerStyle={{ paddingTop: spacing.sm, paddingBottom: 80, gap: spacing.sm }}
         renderItem={({ item }) => (
-          <View style={styles.card}>
-            <TextInput value={item.name} onChangeText={(v) => updateItem(item.id, "name", v)} style={styles.input} />
-            <TextInput
+          <Card style={styles.itemCard}>
+            <TextField value={item.name} onChangeText={(v) => updateItem(item.id, "name", v)} />
+            <TextField
               value={String(item.estimated_grams)}
               onChangeText={(v) => updateItem(item.id, "estimated_grams", v)}
-              style={styles.input}
               keyboardType="numeric"
               placeholder="grams"
             />
             {(["calories", "protein", "carbs", "fat"] as const).map((field) => (
-              <TextInput
+              <TextField
                 key={field}
                 value={String(item[field])}
                 onChangeText={(v) => updateItem(item.id, field, v)}
-                style={styles.input}
                 keyboardType="numeric"
                 placeholder={field}
               />
             ))}
-          </View>
+          </Card>
         )}
       />
 
       {items.length > 0 ? (
-        <Pressable style={styles.button} onPress={logAll}>
-          <Text style={styles.buttonText}>Log estimates</Text>
-        </Pressable>
+        <View style={styles.footer}>
+          <Button label="Log estimates" onPress={logAll} />
+        </View>
       ) : null}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb", padding: 16 },
-  header: { fontSize: 24, fontWeight: "700", color: "#111827" },
-  note: { marginTop: 6, fontSize: 12, color: "#6b7280" },
-  row: { flexDirection: "row", gap: 8, marginTop: 12 },
-  button: { flex: 1, backgroundColor: "#2563eb", borderRadius: 8, padding: 10, alignItems: "center" },
-  buttonText: { color: "#fff", fontWeight: "600" },
-  loading: { marginTop: 10, color: "#374151" },
-  card: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#e5e7eb", borderRadius: 10, padding: 10, gap: 8, marginTop: 8 },
-  input: { borderWidth: 1, borderColor: "#d1d5db", borderRadius: 8, padding: 8, backgroundColor: "#fff" },
+  container: { flex: 1, backgroundColor: colors.bg, padding: spacing.lg },
+  note: { ...typography.caption, color: colors.textSecondary },
+  row: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md },
+  halfBtn: { flex: 1 },
+  loading: { ...typography.body, color: colors.textSecondary, marginTop: spacing.md },
+  itemCard: { gap: spacing.sm },
+  footer: { position: "absolute", bottom: spacing.lg, left: spacing.lg, right: spacing.lg },
 });

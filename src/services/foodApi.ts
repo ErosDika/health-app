@@ -20,12 +20,18 @@ export type OpenFoodItem = {
   proteinPer100g: number;
   carbsPer100g: number;
   fatPer100g: number;
+  imageUrl: string | null;
 };
 
 const normalizeProduct = (product: any): OpenFoodItem | null => {
   const name = (product?.product_name || product?.generic_name || "").trim();
   if (!name) return null;
   const nutriments = product?.nutriments ?? {};
+  const imageUrl =
+    product?.image_front_small_url ||
+    product?.image_front_url ||
+    product?.image_url ||
+    null;
   return {
     name,
     barcode: product?.code ? String(product.code) : null,
@@ -33,6 +39,7 @@ const normalizeProduct = (product: any): OpenFoodItem | null => {
     proteinPer100g: safeNumber(nutriments["proteins_100g"]),
     carbsPer100g: safeNumber(nutriments["carbohydrates_100g"]),
     fatPer100g: safeNumber(nutriments["fat_100g"]),
+    imageUrl: imageUrl ? String(imageUrl) : null,
   };
 };
 

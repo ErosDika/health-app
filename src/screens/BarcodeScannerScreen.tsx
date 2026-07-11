@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useDatabase } from "../db/useDatabase";
 import { LogFoodModal } from "../components/LogFoodModal";
 import { logFoodByGrams, upsertFoodCache, getFoodCacheByBarcode } from "../db/repository";
 import { lookupBarcodeOpenFoodFacts, OpenFoodItem } from "../services/foodApi";
+import { Button, Card, TextField } from "../components/ui";
+import { colors, spacing, typography } from "../theme";
 
 export const BarcodeScannerScreen = () => {
   const db = useDatabase();
@@ -34,7 +36,6 @@ export const BarcodeScannerScreen = () => {
         setMessage(`Found (cached): ${cached.name}`);
         return;
       }
-
       const found = await lookupBarcodeOpenFoodFacts(data);
       if (!found) {
         setMessage("Barcode not found. Enter manually below.");
@@ -56,36 +57,37 @@ export const BarcodeScannerScreen = () => {
     return (
       <View style={styles.container}>
         <Text style={styles.header}>Scan barcode</Text>
-        <Pressable style={styles.button} onPress={requestPermission}>
-          <Text style={styles.buttonText}>Grant camera permission</Text>
-        </Pressable>
+        <Button label="Grant camera permission" onPress={requestPermission} />
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.header}>Scan barcode</Text>
-      <CameraView style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e"] }} onBarcodeScanned={onScanned} />
-      {loading ? <ActivityIndicator style={{ marginTop: 8 }} /> : null}
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <CameraView
+        style={styles.camera}
+        barcodeScannerSettings={{ barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e"] }}
+        onBarcodeScanned={onScanned}
+      />
+      {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: spacing.sm }} /> : null}
       <Text style={styles.note}>{message}</Text>
 
-      <View style={styles.card}>
+      <Card style={styles.manualCard}>
         <Text style={styles.subheader}>Manual fallback</Text>
-        <TextInput style={styles.input} placeholder="Food name" value={manual.name} onChangeText={(v) => setManual((p) => ({ ...p, name: v }))} />
-        <TextInput style={styles.input} placeholder="grams" keyboardType="numeric" value={manual.grams} onChangeText={(v) => setManual((p) => ({ ...p, grams: v }))} />
+        <TextField placeholder="Food name" value={manual.name} onChangeText={(v) => setManual((p) => ({ ...p, name: v }))} />
+        <TextField placeholder="Grams" keyboardType="numeric" value={manual.grams} onChangeText={(v) => setManual((p) => ({ ...p, grams: v }))} />
         {(["calories", "protein", "carbs", "fat"] as const).map((field) => (
-          <TextInput
+          <TextField
             key={field}
-            style={styles.input}
             keyboardType="numeric"
             placeholder={`${field} per 100g`}
             value={manual[field]}
             onChangeText={(v) => setManual((p) => ({ ...p, [field]: v }))}
           />
         ))}
-        <Pressable
-          style={styles.button}
+        <Button
+          label="Log manual food"
+          variant="secondary"
           onPress={async () => {
             if (!manual.name.trim()) return;
             await logFoodByGrams(db, {
@@ -99,10 +101,8 @@ export const BarcodeScannerScreen = () => {
             });
             setMessage("Logged manual entry.");
           }}
-        >
-          <Text style={styles.buttonText}>Log manual food</Text>
-        </Pressable>
-      </View>
+        />
+      </Card>
 
       <LogFoodModal
         visible={Boolean(selected)}
@@ -123,18 +123,16 @@ export const BarcodeScannerScreen = () => {
           });
         }}
       />
-    </View>
+    </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb", padding: 16 },
-  header: { fontSize: 24, fontWeight: "700", color: "#111827", marginBottom: 10 },
-  camera: { height: 220, borderRadius: 10, overflow: "hidden" },
-  note: { fontSize: 13, color: "#374151", marginTop: 8 },
-  card: { marginTop: 12, backgroundColor: "#fff", borderWidth: 1, borderColor: "#e5e7eb", borderRadius: 10, padding: 10, gap: 8 },
-  subheader: { fontSize: 15, fontWeight: "600" },
-  input: { borderWidth: 1, borderColor: "#d1d5db", borderRadius: 8, padding: 8, backgroundColor: "#fff" },
-  button: { backgroundColor: "#2563eb", borderRadius: 8, padding: 10, alignItems: "center" },
-  buttonText: { color: "#fff", fontWeight: "600" },
+  container: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing.xxxl },
+  header: { ...typography.h1, color: colors.text, fontSize: 24 },
+  camera: { height: 220, borderRadius: 14, overflow: "hidden", borderWidth: 1, borderColor: colors.border },
+  note: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.xs },
+  manualCard: { marginTop: spacing.md, gap: spacing.sm },
+  subheader: { ...typography.h3, color: colors.text, marginBottom: spacing.xs },
 });

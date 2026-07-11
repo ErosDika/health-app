@@ -1,19 +1,24 @@
+export type AuthStackParamList = {
+  Landing: undefined;
+  Login: undefined;
+  SignUp: undefined;
+  ForgotPassword: undefined;
+};
+
 export type RootStackParamList = {
-  ProfileSetup: { edit?: boolean } | undefined;
+  Auth: undefined;
+  Onboarding: undefined;
   MainTabs: undefined;
-  Food: undefined;
   FoodSearch: undefined;
-  BarcodeScanner: undefined;
-  PhotoEstimate: undefined;
-  WorkoutSession: undefined;
-  WorkoutDetail: { workoutId: number };
+  WorkoutSession: { workoutId: string };
   AddWeight: undefined;
 };
 
 export type TabParamList = {
   Dashboard: undefined;
+  Food: undefined;
+  Water: undefined;
+  Workout: undefined;
   Progress: undefined;
-  Insights: undefined;
-  History: undefined;
-  Settings: undefined;
+  Profile: undefined;
 };
